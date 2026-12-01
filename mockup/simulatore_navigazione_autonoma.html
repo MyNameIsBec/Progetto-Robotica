@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulazione Robotica: FSA & Localizzazione Markoviana</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+        }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Scrollbar discreta per schermi piccoli */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col p-3 sm:p-4 lg:p-5 overflow-x-hidden">
+
+    <!-- Intestazione -->
+    <header class="max-w-[1440px] w-full mx-auto mb-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-3 border-b border-slate-800 pb-3 shrink-0">
+        <div>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                    FSA + MARKOV FILTER
+                </span>
+                <h1 class="text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-white">
+                    Simulatore Navigazione Autonoma
+                </h1>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+                Riconoscimento probabilistico della porta, navigazione perimetrale con evitamento ostacoli e rientro.
+            </p>
+        </div>
+
+        <!-- Controlli Principali -->
+        <div class="flex flex-wrap items-center gap-2 w-full md:w-auto shrink-0">
+            <button id="btn-start" class="flex-1 sm:flex-none px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs sm:text-sm transition shadow-lg shadow-emerald-900/20 flex items-center justify-center gap-1.5">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                <span>Avvia / Riprendi</span>
+            </button>
+            <button id="btn-pause" class="flex-1 sm:flex-none px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs sm:text-sm transition border border-slate-700">
+                Pausa
+            </button>
+            <button id="btn-reset" class="flex-1 sm:flex-none px-3.5 py-2 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 font-medium text-xs sm:text-sm transition">
+                Reset
+            </button>
+        </div>
+    </header>
+
+    <!-- Layout Principale Responsive -->
+    <main class="max-w-[1440px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-4 flex-grow items-stretch">
+        
+        <!-- Colonna Sinistra: Arena di Simulazione + Configurazione (7 colonne su desktop) -->
+        <div class="lg:col-span-7 flex flex-col gap-4 min-w-0">
+            
+            <!-- Riquadro Arena Principale -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xl flex flex-col flex-grow justify-between">
+                <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+                    <h2 class="text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse shrink-0"></span>
+                        <span>Ambiente Fisico & Sensori (LIDAR/Sonar)</span>
+                    </h2>
+                    <span id="timer-display" class="mono text-xs bg-slate-800 px-2.5 py-1 rounded-md text-slate-300 border border-slate-700 shrink-0">
+                        Tempo: 00.0s
+                    </span>
+                </div>
+                
+                <!-- Contenitore Canvas Principale con dimensione quadrata adattiva alla viewport -->
+                <div class="w-full flex items-center justify-center my-auto py-1">
+                    <div id="sim-container" class="relative w-full max-w-[min(100%,52vh)] aspect-square bg-slate-950 rounded-xl overflow-hidden border border-slate-800 shadow-inner">
+                        <canvas id="simCanvas"></canvas>
+                        
+                        <!-- Legenda sovrapposta compatta -->
+                        <div class="absolute bottom-2.5 left-2.5 bg-slate-900/90 backdrop-blur-sm border border-slate-800 rounded-lg px-2.5 py-2 text-[11px] space-y-1 pointer-events-none">
+                            <div class="flex items-center gap-2">
+                                <span class="w-3 h-0.5 bg-rose-500 inline-block shrink-0"></span>
+                                <span class="text-slate-300">Muri Stanza</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="w-3 h-0.5 bg-emerald-500 inline-block shrink-0"></span>
+                                <span class="text-slate-300">Scatola Centrale</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="w-2.5 h-2.5 rounded-full border border-slate-400 inline-block shrink-0"></span>
+                                <span class="text-slate-300">Ostacoli</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pannello Configurazione Scenario -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xl shrink-0">
+                <h3 class="text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-400 mb-2.5">
+                    Configurazione Scenario & Parametri
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- Scelta Tipo Scatola -->
+                    <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 flex flex-col justify-between">
+                        <label class="text-xs text-slate-400 block mb-2 font-medium">Modalità Scatola (Schema)</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button id="mode-with-door" class="px-2.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white transition">
+                                Con Porta
+                            </button>
+                            <button id="mode-no-door" class="px-2.5 py-2 rounded-lg text-xs font-semibold bg-slate-800 text-slate-400 hover:text-white transition">
+                                Senza Porta
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Controllo Manuale Porta & Rumore -->
+                    <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 flex flex-col justify-between gap-2">
+                        <div class="flex flex-wrap justify-between items-center gap-1">
+                            <span class="text-xs text-slate-400 font-medium">Stato Porta:</span>
+                            <button id="btn-toggle-door" class="px-2.5 py-1 rounded text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 transition">
+                                Apri / Chiudi Porta
+                            </button>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs text-slate-400 mb-1">
+                                <span>Rumore Sensore:</span>
+                                <span id="noise-val" class="mono text-slate-200">20%</span>
+                            </div>
+                            <input id="noise-slider" type="range" min="5" max="45" value="20" class="w-full accent-emerald-500 cursor-pointer h-1.5 bg-slate-800 rounded-lg">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Colonna Destra: Telemetria FSA, Markov e Immagine Esterna Percorso (5 colonne su desktop) -->
+        <div class="lg:col-span-5 flex flex-col gap-4 min-w-0">
+            
+            <!-- 1. Stato FSA (Automa a Stati Finiti) -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xl shrink-0">
+                <div class="flex flex-wrap justify-between items-center gap-2 mb-2.5">
+                    <h2 class="text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-400">
+                        Automa a Stati Finiti (FSA)
+                    </h2>
+                    <span id="fsa-badge" class="mono text-xs px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-semibold">
+                        MARKOV_CHECK
+                    </span>
+                </div>
+
+                <!-- Diagramma a blocchi interattivo degli stati -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div id="state-card-0" class="p-2.5 rounded-xl border transition-all bg-slate-950 border-slate-800 text-slate-400">
+                        <div class="font-bold text-slate-200">1. MARKOV_CHECK</div>
+                        <div class="text-[11px] mt-0.5 opacity-80 leading-snug">Stima probabilistica porta</div>
+                    </div>
+                    <div id="state-card-1" class="p-2.5 rounded-xl border transition-all bg-slate-950 border-slate-800 text-slate-400">
+                        <div class="font-bold text-slate-200">2. EXIT_BOX</div>
+                        <div class="text-[11px] mt-0.5 opacity-80 leading-snug">Uscita dalla scatola centrale</div>
+                    </div>
+                    <div id="state-card-2" class="p-2.5 rounded-xl border transition-all bg-slate-950 border-slate-800 text-slate-400">
+                        <div class="font-bold text-slate-200">3. ROOM_TOUR</div>
+                        <div class="text-[11px] mt-0.5 opacity-80 leading-snug">Giro stanza + evitamento</div>
+                    </div>
+                    <div id="state-card-3" class="p-2.5 rounded-xl border transition-all bg-slate-950 border-slate-800 text-slate-400">
+                        <div class="font-bold text-slate-200">4. RETURN_BOX</div>
+                        <div class="text-[11px] mt-0.5 opacity-80 leading-snug">Rientro e parcheggio</div>
+                    </div>
+                </div>
+
+                <div id="status-message" class="mt-2.5 p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-300 flex items-start gap-2 leading-relaxed">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0 mt-1"></span>
+                    <span>In attesa di avvio...</span>
+                </div>
+            </div>
+
+            <!-- 2. Filtro di Markov (Stima Probabilistica) -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xl shrink-0">
+                <div class="flex flex-wrap justify-between items-center gap-1 mb-2">
+                    <h2 class="text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-400">
+                        Stima Probabilistica (Markov)
+                    </h2>
+                    <span class="mono text-xs text-slate-400">Soglia Uscita: 95%</span>
+                </div>
+
+                <!-- Barra di Probabilità P(Aperta) -->
+                <div class="mb-2.5">
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300 font-medium">Belief P(Porta Aperta)</span>
+                        <span id="prob-open-text" class="mono font-bold text-emerald-400">50.0%</span>
+                    </div>
+                    <div class="w-full h-3 bg-slate-950 rounded-full overflow-hidden border border-slate-800 p-0.5">
+                        <div id="prob-open-bar" class="h-full bg-gradient-to-r from-amber-500 to-emerald-500 rounded-full transition-all duration-150" style="width: 50%"></div>
+                    </div>
+                </div>
+
+                <!-- Dettagli matematici Bayesiani -->
+                <div class="grid grid-cols-3 gap-2 text-center mono text-xs bg-slate-950 p-2 rounded-xl border border-slate-800">
+                    <div>
+                        <div class="text-[10px] text-slate-500 truncate">LETTURA SENSORE</div>
+                        <div id="sensor-reading-val" class="text-slate-200 font-semibold mt-0.5">--</div>
+                    </div>
+                    <div>
+                        <div class="text-[10px] text-slate-500 truncate">CAMPIONI</div>
+                        <div id="sample-count-val" class="text-slate-200 font-semibold mt-0.5">0</div>
+                    </div>
+                    <div>
+                        <div class="text-[10px] text-slate-500 truncate">P(CHIUSA)</div>
+                        <div id="prob-closed-text" class="text-rose-400 font-semibold mt-0.5">50.0%</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Immagine Esterna che mostra il percorso del robot -->
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xl flex-grow flex flex-col justify-between min-h-[260px]">
+                <div>
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-1">
+                        <h2 class="text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-400">
+                            Traccia Esterna Percorso (Odometria)
+                        </h2>
+                        <button id="btn-clear-trace" class="text-xs text-slate-400 hover:text-white underline shrink-0">
+                            Pulisci traccia
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mb-2 leading-snug">
+                        Rappresentazione esterna della traiettoria registrata durante la missione (O tempo).
+                    </p>
+                </div>
+                
+                <div class="w-full flex items-center justify-center my-auto py-1">
+                    <div id="trace-container" class="relative w-full max-w-[min(100%,240px)] aspect-square bg-white rounded-xl overflow-hidden border-2 border-slate-700 shadow-inner">
+                        <canvas id="traceCanvas"></canvas>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        /**
+         * SIMULATORE ROBOTICO: FSA + FILTRO DI MARKOV
+         * Gestione dinamica e responsiva di entrambi i canvas tramite ResizeObserver
+         * per garantire che nessuna finestra venga mai troncata o deformata.
+         */
+
+        const simCanvas = document.getElementById('simCanvas');
+        const simCtx = simCanvas.getContext('2d');
+        const traceCanvas = document.getElementById('traceCanvas');
+        const traceCtx = traceCanvas.getContext('2d');
+
+        // Dimensioni logiche del mondo (coordinate normalizzate 0..600)
+        const WORLD_SIZE = 600;
+
+        // Definizione degli stati dell'Automa a Stati Finiti (FSA)
+        const FSA_STATES = {
+            MARKOV_CHECK: 0, // Dentro la scatola: valuta P(Porta Aperta)
+            EXIT_BOX: 1,     // Porta confermata aperta: esce dalla scatola
+            ROOM_TOUR: 2,    // Percorre il perimetro della stanza evitando gli ostacoli
+            RETURN_BOX: 3,   // Ritorna verso l'ingresso e rientra nella scatola
+            COMPLETED: 4,    // Missione completata (o abortita se senza porta)
+            BLOCKED: 5       // Scatola senza porta / porta chiusa confermata
+        };
+
+        // Stato globale della simulazione
+        let state = {
+            running: false,
+            elapsedTime: 0,
+            lastTimestamp: 0,
+            
+            // Configurazione Scatola
+            hasDoorMechanism: true, // "Scatola con porta" vs "Scatola senza porta"
+            isDoorOpen: false,      // Stato fisico attuale della porta
+            doorAngle: 0,           // Animazione apertura porta (0 = chiusa, -PI*0.45 = aperta)
+            autoOpenTimer: 0,       // Timer per apertura automatica dimostrativa
+
+            // Filtro di Markov (Belief State)
+            probOpen: 0.50,         // Probabilità a priori P(Open) = 0.5
+            sensorNoise: 0.20,      // Probabilità di falso positivo/negativo del sensore
+            sampleCount: 0,
+            lastSensorReading: null,
+            markovAccumulator: 0,
+
+            // Robot
+            robot: {
+                x: 300,
+                y: 315,
+                angle: -Math.PI / 2, // Rivolto verso l'alto (verso la porta)
+                radius: 14,
+                speed: 95,           // pixel al secondo
+                turnSpeed: 3.8,      // radianti al secondo
+                sensors: []          // Raggi LIDAR simulati
+            },
+
+            // FSA & Navigazione
+            fsaState: FSA_STATES.MARKOV_CHECK,
+            currentWaypointIndex: 0,
+            trail: [] // Storico posizioni per il canvas esterno
+        };
+
+        // Geometria della Stanza (Muro Rosso)
+        const room = {
+            x: 50,
+            y: 50,
+            width: 500,
+            height: 500
+        };
+
+        // Geometria della Scatola Centrale (Muro Verde)
+        const box = {
+            x: 235,
+            y: 245,
+            width: 130,
+            height: 130,
+            doorLeft: 270,
+            doorRight: 330,
+            doorY: 245
+        };
+
+        // Ostacoli nella stanza
+        const obstacles = [
+            { x: 300, y: 115, r: 22 }, // Ostacolo in alto al centro (davanti all'uscita)
+            { x: 475, y: 125, r: 22 }, // Ostacolo angolo in alto a destra
+            { x: 470, y: 310, r: 22 }, // Ostacolo lato destro
+            { x: 300, y: 485, r: 22 }, // Ostacolo in basso al centro
+            { x: 125, y: 290, r: 20 }  // Ostacolo lato sinistro
+        ];
+
+        // Waypoint per il giro completo della stanza in senso orario
+        const tourWaypoints = [
+            { x: 300, y: 185 }, // 0: Uscito dalla scatola, prima dell'ostacolo alto
+            { x: 205, y: 125 }, // 1: Devia a sinistra per aggirare ostacolo alto
+            { x: 410, y: 115 }, // 2: Procede verso destra in alto
+            { x: 480, y: 205 }, // 3: Scende lungo il lato destro (aggira angolo)
+            { x: 410, y: 310 }, // 4: Aggira ostacolo destro internamente
+            { x: 475, y: 435 }, // 5: Angolo in basso a destra
+            { x: 375, y: 485 }, // 6: Lato basso a destra
+            { x: 300, y: 425 }, // 7: Aggira ostacolo basso dal lato interno
+            { x: 140, y: 465 }, // 8: Angolo in basso a sinistra
+            { x: 185, y: 290 }, // 9: Risale lato sinistro aggirando ostacolo sinistro
+            { x: 165, y: 165 }, // 10: Angolo in alto a sinistra
+            { x: 300, y: 195 }  // 11: Si riallinea davanti alla porta della scatola
+        ];
+
+        // --- GESTIONE RESPONSIVA DEI CANVAS CON RESIZE OBSERVER ---
+        function syncCanvasResolution(canvas) {
+            if (!canvas || !canvas.parentElement) return;
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const targetWidth = Math.max(1, Math.round(rect.width * dpr));
+            const targetHeight = Math.max(1, Math.round(rect.height * dpr));
+
+            if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
+                canvas.width = targetWidth;
+                canvas.height = targetHeight;
+            }
+        }
+
+        function resizeAllCanvases() {
+            syncCanvasResolution(simCanvas);
+            syncCanvasResolution(traceCanvas);
+            render();
+        }
+
+        // Osserva automaticamente qualsiasi cambio di dimensione dei contenitori
+        if (typeof ResizeObserver !== 'undefined') {
+            const resizeObserver = new ResizeObserver(() => {
+                resizeAllCanvases();
+            });
+            resizeObserver.observe(document.getElementById('sim-container'));
+            resizeObserver.observe(document.getElementById('trace-container'));
+        }
+        window.addEventListener('resize', resizeAllCanvases);
+
+        // --- INIZIALIZZAZIONE E RESET ---
+        function resetSimulation() {
+            state.running = false;
+            state.elapsedTime = 0;
+            state.probOpen = 0.50;
+            state.sampleCount = 0;
+            state.lastSensorReading = null;
+            state.markovAccumulator = 0;
+            state.autoOpenTimer = 0;
+
+            state.isDoorOpen = false;
+            state.doorAngle = 0;
+
+            state.robot.x = 300;
+            state.robot.y = 315;
+            state.robot.angle = -Math.PI / 2;
+
+            state.fsaState = FSA_STATES.MARKOV_CHECK;
+            state.currentWaypointIndex = 0;
+            state.trail = [{ x: state.robot.x, y: state.robot.y }];
+
+            updateUI();
+            render();
+        }
+
+        // --- LOGICA PROBABILISTICA (FILTRO DI MARKOV / AGGIORNAMENTO BAYESIANO) ---
+        function updateMarkovFilter(dt) {
+            state.markovAccumulator += dt;
+            
+            if (state.markovAccumulator >= 0.25) {
+                state.markovAccumulator = 0;
+                state.sampleCount++;
+
+                const actualOpen = state.hasDoorMechanism && state.isDoorOpen;
+                const pTruePositive = 1.0 - state.sensorNoise;
+                const pFalsePositive = state.sensorNoise;
+
+                const rand = Math.random();
+                let zOpen = actualOpen ? (rand < pTruePositive) : (rand < pFalsePositive);
+                state.lastSensorReading = zOpen ? "APERTA" : "CHIUSA";
+
+                const priorOpen = state.probOpen;
+                const priorClosed = 1.0 - priorOpen;
+
+                let likelihoodOpen, likelihoodClosed;
+                if (zOpen) {
+                    likelihoodOpen = pTruePositive;
+                    likelihoodClosed = pFalsePositive;
+                } else {
+                    likelihoodOpen = 1.0 - pTruePositive;
+                    likelihoodClosed = 1.0 - pFalsePositive;
+                }
+
+                const unnormOpen = likelihoodOpen * priorOpen;
+                const unnormClosed = likelihoodClosed * priorClosed;
+                const normalizer = unnormOpen + unnormClosed;
+
+                let newProb = unnormOpen / normalizer;
+                state.probOpen = Math.max(0.005, Math.min(0.995, newProb));
+            }
+        }
+
+        // --- SENSORI DI PROSSIMITÀ (LIDAR) ED EVITAMENTO OSTACOLI ---
+        function computeObstacleAvoidance() {
+            const numRays = 9;
+            const spread = Math.PI * 0.75;
+            const maxDist = 65;
+            let avoidX = 0;
+            let avoidY = 0;
+            state.robot.sensors = [];
+
+            for (let i = 0; i < numRays; i++) {
+                const relAngle = -spread / 2 + (spread / (numRays - 1)) * i;
+                const rayAngle = state.robot.angle + relAngle;
+                const dist = castRay(state.robot.x, state.robot.y, rayAngle, maxDist);
+
+                state.robot.sensors.push({
+                    angle: rayAngle,
+                    dist: dist,
+                    maxDist: maxDist
+                });
+
+                if (dist < maxDist) {
+                    const strength = Math.pow((maxDist - dist) / maxDist, 2);
+                    avoidX -= Math.cos(rayAngle) * strength;
+                    avoidY -= Math.sin(rayAngle) * strength;
+                }
+            }
+
+            return { x: avoidX, y: avoidY };
+        }
+
+        function castRay(x, y, angle, maxDist) {
+            const step = 4;
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+
+            for (let d = state.robot.radius; d <= maxDist; d += step) {
+                const px = x + cos * d;
+                const py = y + sin * d;
+
+                if (px <= room.x + 4 || px >= room.x + room.width - 4 ||
+                    py <= room.y + 4 || py >= room.y + room.height - 4) {
+                    return d;
+                }
+
+                for (const obs of obstacles) {
+                    const dx = px - obs.x;
+                    const dy = py - obs.y;
+                    if (dx * dx + dy * dy <= (obs.r + 3) * (obs.r + 3)) {
+                        return d;
+                    }
+                }
+
+                const inBoxX = px >= box.x - 3 && px <= box.x + box.width + 3;
+                const inBoxY = py >= box.y - 3 && py <= box.y + box.height + 3;
+                if (inBoxX && inBoxY) {
+                    const onLeftWall = Math.abs(px - box.x) < 5;
+                    const onRightWall = Math.abs(px - (box.x + box.width)) < 5;
+                    const onBottomWall = Math.abs(py - (box.y + box.height)) < 5;
+                    const onTopWall = Math.abs(py - box.y) < 5;
+
+                    if (onLeftWall || onRightWall || onBottomWall) return d;
+                    if (onTopWall) {
+                        const inDoorGap = px > box.doorLeft + 4 && px < box.doorRight - 4;
+                        const doorPassable = state.hasDoorMechanism && state.isDoorOpen;
+                        if (!inDoorGap || !doorPassable) {
+                            return d;
+                        }
+                    }
+                }
+            }
+            return maxDist;
+        }
+
+        // --- MOVIMENTO E CONTROLLO DI NAVIGAZIONE ---
+        function moveTowards(targetX, targetY, dt, useAvoidance = true) {
+            const dx = targetX - state.robot.x;
+            const dy = targetY - state.robot.y;
+            const distToTarget = Math.hypot(dx, dy);
+
+            if (distToTarget < 6) return true;
+
+            let dirX = dx / distToTarget;
+            let dirY = dy / distToTarget;
+
+            if (useAvoidance) {
+                const avoid = computeObstacleAvoidance();
+                dirX += avoid.x * 1.65;
+                dirY += avoid.y * 1.65;
+            } else {
+                computeObstacleAvoidance();
+            }
+
+            const desiredAngle = Math.atan2(dirY, dirX);
+            let angleDiff = desiredAngle - state.robot.angle;
+            while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+            while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+
+            const maxTurn = state.robot.turnSpeed * dt;
+            if (Math.abs(angleDiff) < maxTurn) {
+                state.robot.angle = desiredAngle;
+            } else {
+                state.robot.angle += Math.sign(angleDiff) * maxTurn;
+            }
+
+            const speedFactor = Math.max(0.35, Math.cos(angleDiff));
+            const moveStep = state.robot.speed * speedFactor * dt;
+
+            state.robot.x += Math.cos(state.robot.angle) * moveStep;
+            state.robot.y += Math.sin(state.robot.angle) * moveStep;
+
+            const lastPt = state.trail[state.trail.length - 1];
+            if (!lastPt || Math.hypot(state.robot.x - lastPt.x, state.robot.y - lastPt.y) > 3) {
+                state.trail.push({ x: state.robot.x, y: state.robot.y });
+            }
+
+            return false;
+        }
+
+        // --- CICLO PRINCIPALE AUTOMA A STATI FINITI (FSA) ---
+        function updateSimulation(dt) {
+            if (!state.running) return;
+
+            state.elapsedTime += dt;
+
+            if (state.hasDoorMechanism && !state.isDoorOpen && state.fsaState === FSA_STATES.MARKOV_CHECK) {
+                state.autoOpenTimer += dt;
+                if (state.autoOpenTimer >= 2.5) {
+                    state.isDoorOpen = true;
+                }
+            }
+
+            const targetDoorAngle = (state.hasDoorMechanism && state.isDoorOpen) ? -Math.PI * 0.45 : 0;
+            state.doorAngle += (targetDoorAngle - state.doorAngle) * 8 * dt;
+
+            switch (state.fsaState) {
+                case FSA_STATES.MARKOV_CHECK:
+                    computeObstacleAvoidance();
+                    updateMarkovFilter(dt);
+
+                    if (state.probOpen >= 0.95) {
+                        state.fsaState = FSA_STATES.EXIT_BOX;
+                    } else if (!state.hasDoorMechanism && state.probOpen <= 0.03 && state.sampleCount >= 15) {
+                        state.fsaState = FSA_STATES.BLOCKED;
+                        state.running = false;
+                    }
+                    break;
+
+                case FSA_STATES.EXIT_BOX:
+                    if (moveTowards(300, 195, dt, false)) {
+                        state.fsaState = FSA_STATES.ROOM_TOUR;
+                        state.currentWaypointIndex = 0;
+                    }
+                    break;
+
+                case FSA_STATES.ROOM_TOUR:
+                    const wp = tourWaypoints[state.currentWaypointIndex];
+                    if (moveTowards(wp.x, wp.y, dt, true)) {
+                        state.currentWaypointIndex++;
+                        if (state.currentWaypointIndex >= tourWaypoints.length) {
+                            state.fsaState = FSA_STATES.RETURN_BOX;
+                        }
+                    }
+                    break;
+
+                case FSA_STATES.RETURN_BOX:
+                    if (moveTowards(300, 315, dt, false)) {
+                        state.fsaState = FSA_STATES.COMPLETED;
+                        state.running = false;
+                    }
+                    break;
+
+                case FSA_STATES.COMPLETED:
+                case FSA_STATES.BLOCKED:
+                    state.running = false;
+                    break;
+            }
+        }
+
+        // --- RENDERING GRAFICO ---
+        function render() {
+            renderMainSimulation();
+            renderExternalTrace();
+        }
+
+        function renderMainSimulation() {
+            const w = simCanvas.width;
+            const h = simCanvas.height;
+            if (w === 0 || h === 0) return;
+
+            const scale = Math.min(w, h) / WORLD_SIZE;
+
+            simCtx.save();
+            simCtx.scale(scale, scale);
+
+            simCtx.fillStyle = '#090d16';
+            simCtx.fillRect(0, 0, WORLD_SIZE, WORLD_SIZE);
+
+            simCtx.strokeStyle = '#1e293b';
+            simCtx.lineWidth = 0.75;
+            const gridStep = 25;
+            for (let i = 0; i <= WORLD_SIZE; i += gridStep) {
+                simCtx.beginPath();
+                simCtx.moveTo(i, 0);
+                simCtx.lineTo(i, WORLD_SIZE);
+                simCtx.stroke();
+
+                simCtx.beginPath();
+                simCtx.moveTo(0, i);
+                simCtx.lineTo(WORLD_SIZE, i);
+                simCtx.stroke();
+            }
+
+            // 1. Percorso Pianificato
+            simCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+            simCtx.lineWidth = 2;
+            simCtx.setLineDash([5, 5]);
+            simCtx.beginPath();
+            simCtx.moveTo(300, 315);
+            tourWaypoints.forEach(wp => simCtx.lineTo(wp.x, wp.y));
+            simCtx.lineTo(300, 315);
+            simCtx.stroke();
+            simCtx.setLineDash([]);
+
+            // 2. Scia del robot
+            if (state.trail.length > 1) {
+                simCtx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+                simCtx.lineWidth = 2.5;
+                simCtx.beginPath();
+                simCtx.moveTo(state.trail[0].x, state.trail[0].y);
+                for (let i = 1; i < state.trail.length; i++) {
+                    simCtx.lineTo(state.trail[i].x, state.trail[i].y);
+                }
+                simCtx.stroke();
+            }
+
+            // 3. Muri della Stanza
+            simCtx.strokeStyle = '#f43f5e';
+            simCtx.lineWidth = 5;
+            simCtx.strokeRect(room.x, room.y, room.width, room.height);
+
+            // 4. Ostacoli Circolari
+            obstacles.forEach(obs => {
+                simCtx.beginPath();
+                simCtx.arc(obs.x, obs.y, obs.r, 0, Math.PI * 2);
+                simCtx.fillStyle = '#1e293b';
+                simCtx.fill();
+                simCtx.lineWidth = 2.5;
+                simCtx.strokeStyle = '#94a3b8';
+                simCtx.stroke();
+
+                simCtx.beginPath();
+                simCtx.arc(obs.x, obs.y, obs.r * 0.4, 0, Math.PI * 2);
+                simCtx.fillStyle = '#475569';
+                simCtx.fill();
+            });
+
+            // 5. Scatola Centrale
+            simCtx.strokeStyle = '#10b981';
+            simCtx.lineWidth = 4;
+            simCtx.beginPath();
+            simCtx.moveTo(box.doorLeft, box.y);
+            simCtx.lineTo(box.x, box.y);
+            simCtx.lineTo(box.x, box.y + box.height);
+            simCtx.lineTo(box.x + box.width, box.y + box.height);
+            simCtx.lineTo(box.x + box.width, box.y);
+            simCtx.lineTo(box.doorRight, box.y);
+            simCtx.stroke();
+
+            simCtx.fillStyle = 'rgba(16, 185, 129, 0.35)';
+            simCtx.font = '600 12px "JetBrains Mono", monospace';
+            simCtx.textAlign = 'center';
+            simCtx.fillText('MARKOV', box.x + box.width / 2, box.y + box.height - 14);
+
+            // 6. Porta della scatola
+            if (state.hasDoorMechanism) {
+                simCtx.fillStyle = '#10b981';
+                simCtx.beginPath();
+                simCtx.arc(box.doorRight, box.y, 4, 0, Math.PI * 2);
+                simCtx.fill();
+
+                const doorWidth = box.doorRight - box.doorLeft;
+                simCtx.save();
+                simCtx.translate(box.doorLeft, box.y);
+                simCtx.rotate(state.doorAngle);
+                simCtx.strokeStyle = '#f43f5e';
+                simCtx.lineWidth = 4;
+                simCtx.beginPath();
+                simCtx.moveTo(0, 0);
+                simCtx.lineTo(doorWidth, 0);
+                simCtx.stroke();
+
+                simCtx.fillStyle = '#f8fafc';
+                simCtx.beginPath();
+                simCtx.arc(0, 0, 4, 0, Math.PI * 2);
+                simCtx.fill();
+                simCtx.restore();
+            } else {
+                simCtx.strokeStyle = '#10b981';
+                simCtx.lineWidth = 4;
+                simCtx.beginPath();
+                simCtx.moveTo(box.doorLeft, box.y);
+                simCtx.lineTo(box.doorRight, box.y);
+                simCtx.stroke();
+            }
+
+            // 7. Raggi Sensori del Robot
+            if (state.robot.sensors.length > 0) {
+                state.robot.sensors.forEach(s => {
+                    const endX = state.robot.x + Math.cos(s.angle) * s.dist;
+                    const endY = state.robot.y + Math.sin(s.angle) * s.dist;
+                    const isHit = s.dist < s.maxDist - 2;
+
+                    simCtx.strokeStyle = isHit ? 'rgba(244, 63, 94, 0.55)' : 'rgba(16, 185, 129, 0.2)';
+                    simCtx.lineWidth = 1.2;
+                    simCtx.beginPath();
+                    simCtx.moveTo(state.robot.x, state.robot.y);
+                    simCtx.lineTo(endX, endY);
+                    simCtx.stroke();
+
+                    if (isHit) {
+                        simCtx.fillStyle = '#f43f5e';
+                        simCtx.beginPath();
+                        simCtx.arc(endX, endY, 2.5, 0, Math.PI * 2);
+                        simCtx.fill();
+                    }
+                });
+            }
+
+            // 8. Robot
+            simCtx.save();
+            simCtx.translate(state.robot.x, state.robot.y);
+            simCtx.rotate(state.robot.angle);
+
+            simCtx.beginPath();
+            simCtx.arc(0, 0, state.robot.radius, 0, Math.PI * 2);
+            simCtx.fillStyle = '#38bdf8';
+            simCtx.fill();
+            simCtx.lineWidth = 2.5;
+            simCtx.strokeStyle = '#ffffff';
+            simCtx.stroke();
+
+            simCtx.beginPath();
+            simCtx.moveTo(0, 0);
+            simCtx.lineTo(state.robot.radius, 0);
+            simCtx.strokeStyle = '#0f172a';
+            simCtx.lineWidth = 3;
+            simCtx.stroke();
+
+            simCtx.restore();
+            simCtx.restore();
+        }
+
+        function renderExternalTrace() {
+            const w = traceCanvas.width;
+            const h = traceCanvas.height;
+            if (w === 0 || h === 0) return;
+
+            const scale = Math.min(w, h) / WORLD_SIZE;
+
+            traceCtx.save();
+            traceCtx.scale(scale, scale);
+
+            traceCtx.fillStyle = '#ffffff';
+            traceCtx.fillRect(0, 0, WORLD_SIZE, WORLD_SIZE);
+
+            traceCtx.strokeStyle = '#1e293b';
+            traceCtx.lineWidth = 4;
+            traceCtx.strokeRect(room.x, room.y, room.width, room.height);
+            traceCtx.lineWidth = 1.5;
+            traceCtx.strokeRect(room.x - 10, room.y - 10, room.width + 20, room.height + 20);
+
+            traceCtx.strokeStyle = '#cbd5e1';
+            traceCtx.lineWidth = 2;
+            traceCtx.strokeRect(box.x, box.y, box.width, box.height);
+
+            if (state.trail.length > 1) {
+                traceCtx.strokeStyle = '#e11d48';
+                traceCtx.lineWidth = 4;
+                traceCtx.lineCap = 'round';
+                traceCtx.lineJoin = 'round';
+                traceCtx.beginPath();
+                traceCtx.moveTo(state.trail[0].x, state.trail[0].y);
+                for (let i = 1; i < state.trail.length; i++) {
+                    traceCtx.lineTo(state.trail[i].x, state.trail[i].y);
+                }
+                traceCtx.stroke();
+            }
+
+            traceCtx.beginPath();
+            traceCtx.arc(state.robot.x, state.robot.y, 10, 0, Math.PI * 2);
+            traceCtx.fillStyle = '#ffffff';
+            traceCtx.fill();
+            traceCtx.lineWidth = 2.5;
+            traceCtx.strokeStyle = '#0f172a';
+            traceCtx.stroke();
+
+            traceCtx.beginPath();
+            traceCtx.moveTo(state.robot.x, state.robot.y);
+            traceCtx.lineTo(
+                state.robot.x + Math.cos(state.robot.angle) * 10,
+                state.robot.y + Math.sin(state.robot.angle) * 10
+            );
+            traceCtx.stroke();
+
+            traceCtx.restore();
+        }
+
+        // --- AGGIORNAMENTO INTERFACCIA UTENTE (DOM) ---
+        function updateUI() {
+            document.getElementById('timer-display').textContent = `Tempo: ${state.elapsedTime.toFixed(1)}s`;
+
+            const pOpenPct = (state.probOpen * 100).toFixed(1);
+            const pClosedPct = ((1 - state.probOpen) * 100).toFixed(1);
+            document.getElementById('prob-open-text').textContent = `${pOpenPct}%`;
+            document.getElementById('prob-closed-text').textContent = `${pClosedPct}%`;
+            document.getElementById('prob-open-bar').style.width = `${pOpenPct}%`;
+            document.getElementById('sample-count-val').textContent = state.sampleCount;
+            document.getElementById('sensor-reading-val').textContent = state.lastSensorReading || '--';
+
+            const stateNames = ['MARKOV_CHECK', 'EXIT_BOX', 'ROOM_TOUR', 'RETURN_BOX', 'COMPLETED', 'BLOCKED'];
+            document.getElementById('fsa-badge').textContent = stateNames[state.fsaState];
+
+            for (let i = 0; i < 4; i++) {
+                const card = document.getElementById(`state-card-${i}`);
+                if (state.fsaState === i) {
+                    card.className = 'p-2.5 rounded-xl border transition-all bg-indigo-950/60 border-indigo-500 text-white shadow-md shadow-indigo-950/50';
+                } else {
+                    card.className = 'p-2.5 rounded-xl border transition-all bg-slate-950 border-slate-800 text-slate-500';
+                }
+            }
+
+            const msgEl = document.getElementById('status-message');
+            const messages = {
+                [FSA_STATES.MARKOV_CHECK]: state.running 
+                    ? "Campionamento sensori per stimare P(Porta Aperta)..." 
+                    : "Pronto. Premi 'Avvia' per iniziare la stima di Markov.",
+                [FSA_STATES.EXIT_BOX]: "Porta confermata aperta (P ≥ 95%)! Uscita dalla scatola...",
+                [FSA_STATES.ROOM_TOUR]: `Giro della stanza in corso (Waypoint ${state.currentWaypointIndex + 1}/${tourWaypoints.length}) con evitamento ostacoli.`,
+                [FSA_STATES.RETURN_BOX]: "Giro completato! Rientro nella scatola centrale...",
+                [FSA_STATES.COMPLETED]: "Missione completata con successo! Robot rientrato nella scatola.",
+                [FSA_STATES.BLOCKED]: "Scatola senza porta confermata (P(Aperta) < 3%). Il robot resta all'interno."
+            };
+            msgEl.innerHTML = `<span class="w-2 h-2 rounded-full ${state.fsaState === FSA_STATES.BLOCKED ? 'bg-rose-500' : 'bg-emerald-400'} shrink-0 mt-1"></span><span>${messages[state.fsaState]}</span>`;
+        }
+
+        // --- LOOP DI ANIMAZIONE ---
+        function gameLoop(timestamp) {
+            if (!state.lastTimestamp) state.lastTimestamp = timestamp;
+            const dt = Math.min((timestamp - state.lastTimestamp) / 1000, 0.05);
+            state.lastTimestamp = timestamp;
+
+            updateSimulation(dt);
+            updateUI();
+            render();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // --- EVENT LISTENERS PULSANTI ---
+        document.getElementById('btn-start').addEventListener('click', () => {
+            if (state.fsaState === FSA_STATES.COMPLETED || state.fsaState === FSA_STATES.BLOCKED) {
+                resetSimulation();
+            }
+            state.running = true;
+            state.lastTimestamp = performance.now();
+        });
+
+        document.getElementById('btn-pause').addEventListener('click', () => {
+            state.running = false;
+            updateUI();
+        });
+
+        document.getElementById('btn-reset').addEventListener('click', () => {
+            resetSimulation();
+        });
+
+        document.getElementById('btn-toggle-door').addEventListener('click', () => {
+            if (!state.hasDoorMechanism) return;
+            state.isDoorOpen = !state.isDoorOpen;
+            state.autoOpenTimer = 0;
+            render();
+        });
+
+        document.getElementById('mode-with-door').addEventListener('click', (e) => {
+            state.hasDoorMechanism = true;
+            e.target.className = 'px-2.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 text-white transition';
+            document.getElementById('mode-no-door').className = 'px-2.5 py-2 rounded-lg text-xs font-semibold bg-slate-800 text-slate-400 hover:text-white transition';
+            resetSimulation();
+        });
+
+        document.getElementById('mode-no-door').addEventListener('click', (e) => {
+            state.hasDoorMechanism = false;
+            e.target.className = 'px-2.5 py-2 rounded-lg text-xs font-semibold bg-rose-600 text-white transition';
+            document.getElementById('mode-with-door').className = 'px-2.5 py-2 rounded-lg text-xs font-semibold bg-slate-800 text-slate-400 hover:text-white transition';
+            resetSimulation();
+        });
+
+        document.getElementById('noise-slider').addEventListener('input', (e) => {
+            const val = parseInt(e.target.value, 10);
+            state.sensorNoise = val / 100;
+            document.getElementById('noise-val').textContent = `${val}%`;
+        });
+
+        document.getElementById('btn-clear-trace').addEventListener('click', () => {
+            state.trail = [{ x: state.robot.x, y: state.robot.y }];
+            renderExternalTrace();
+        });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            resizeAllCanvases();
+            resetSimulation();
+            requestAnimationFrame(gameLoop);
+        });
+    </script>
+</body>
+</html>
