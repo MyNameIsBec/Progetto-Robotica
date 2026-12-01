@@ -1,0 +1,246 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/RectangleArena.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/adept/pioneer3/protos/Pioneer3dx.proto"
+IMPORTABLE EXTERNPROTO "https://raw.githubusercontent.com/Anomalyforlife/WebotsUtils/master/protos/Door.proto"
+
+WorldInfo {
+  info [
+    "Pioneer 3DX"
+    "8 by 8 meter square arena with a room, a door and 5 cylindrical obstacles"
+  ]
+  title "Pioneer 3-DX - SquareDoor with obstacles"
+  basicTimeStep 8
+}
+Viewpoint {
+  fieldOfView 0.3
+  orientation -0.5714895859557898 0.5714895859557878 0.5888966855808938 2.077162067217392
+  position -4.8405723873656825e-14 -1.62895809146886 53.91812575983584
+}
+TexturedBackground {
+}
+TexturedBackgroundLight {
+}
+DEF ARENA RectangleArena {
+  floorSize 8 8
+  floorTileSize 1 1
+  wallThickness 0.5
+  wallHeight 0.8
+  wallAppearance PBRAppearance {
+    baseColorMap ImageTexture {
+      url [
+        "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/default/worlds/textures/red_brick_wall.jpg"
+      ]
+    }
+    roughness 1
+    metalness 0
+    textureTransform TextureTransform {
+      scale 11 13
+    }
+  }
+}
+Solid {
+  translation 0 1.75 0.2
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.55 0.55 0.55
+        roughness 1
+      }
+      geometry Box {
+        size 4 0.5 0.4
+      }
+    }
+  ]
+  name "wall1"
+  boundingObject Box {
+    size 4 0.5 0.4
+  }
+}
+Solid {
+  translation -1.75 0.25 0.2
+  rotation 0 0 1 -1.5707963267948966
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.55 0.55 0.55
+        roughness 1
+      }
+      geometry Box {
+        size 2.5 0.5 0.4
+      }
+    }
+  ]
+  name "wall2"
+  boundingObject Box {
+    size 2.5 0.5 0.4
+  }
+}
+Solid {
+  translation 0 -1.25 0.2
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.55 0.55 0.55
+        roughness 1
+      }
+      geometry Box {
+        size 4 0.5 0.4
+      }
+    }
+  ]
+  name "wall3"
+  boundingObject Box {
+    size 4 0.5 0.4
+  }
+}
+Solid {
+  translation 1.75 1 0.2
+  rotation 0 0 1 -1.5707963267948966
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.55 0.55 0.55
+        roughness 1
+      }
+      geometry Box {
+        size 1 0.5 0.4
+      }
+    }
+  ]
+  name "wallDoor1"
+  boundingObject Box {
+    size 1 0.5 0.4
+  }
+}
+Solid {
+  translation 1.75 -0.5 0.2
+  rotation 0 0 1 -1.5707963267948966
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.55 0.55 0.55
+        roughness 1
+      }
+      geometry Box {
+        size 1 0.5 0.4
+      }
+    }
+  ]
+  name "wallDoor2"
+  boundingObject Box {
+    size 1 0.5 0.4
+  }
+}
+Solid {
+  translation 0 2.75 0.2
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.55 0.55 0.55
+        roughness 1
+      }
+      geometry Cylinder {
+        height 0.4
+        radius 0.26
+      }
+    }
+  ]
+  name "obstacle_top_center"
+  boundingObject Cylinder {
+    height 0.4
+    radius 0.26
+  }
+}
+Solid {
+  translation 2.28 2.98 0.2
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.55 0.55 0.55
+        roughness 1
+      }
+      geometry Cylinder {
+        height 0.4
+        radius 0.26
+      }
+    }
+  ]
+  name "obstacle_top_right"
+  boundingObject Cylinder {
+    height 0.4
+    radius 0.26
+  }
+}
+Solid {
+  translation 3.19 -0.12 0.2
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.55 0.55 0.55
+        roughness 1
+      }
+      geometry Cylinder {
+        height 0.4
+        radius 0.26
+      }
+    }
+  ]
+  name "obstacle_right"
+  boundingObject Cylinder {
+    height 0.4
+    radius 0.26
+  }
+}
+Solid {
+  translation 0 -3.46 0.2
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.55 0.55 0.55
+        roughness 1
+      }
+      geometry Cylinder {
+        height 0.4
+        radius 0.26
+      }
+    }
+  ]
+  name "obstacle_bottom_center"
+  boundingObject Cylinder {
+    height 0.4
+    radius 0.26
+  }
+}
+Solid {
+  translation -2.92 0.12 0.2
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.55 0.55 0.55
+        roughness 1
+      }
+      geometry Cylinder {
+        height 0.4
+        radius 0.24
+      }
+    }
+  ]
+  name "obstacle_left"
+  boundingObject Cylinder {
+    height 0.4
+    radius 0.24
+  }
+}
+DEF DOOR Door {
+  translation 1.75 0.25 0.2
+  rotation 0 0 1 -1.5707963267948966
+  size 0.5 0.5 0.4
+}
+DEF PIONEER_3DX Pioneer3dx {
+  translation 0.795 0.25 0.0975
+  controller "sensor_perimeter"
+  supervisor TRUE
+}
